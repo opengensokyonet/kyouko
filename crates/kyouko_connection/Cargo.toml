@@ -1,0 +1,16 @@
+[package]
+name = "kyouko_connection"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "HTTP/1 client and server state machines over a single asynchronous stream"
+
+[dependencies]
+kyouko_wire = { path = "../kyouko_wire" }
+bytes.workspace = true
+iku_semantics.workspace = true
+iku_uri.workspace = true
+nitori_call.workspace = true
+nitori_io.workspace = true
+snafu.workspace = true

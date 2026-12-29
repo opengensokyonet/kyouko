@@ -61,6 +61,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyouko_connection"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "iku_semantics",
+ "iku_uri",
+ "kyouko_wire",
+ "nitori_call",
+ "nitori_io",
+ "snafu",
+]
+
+[[package]]
 name = "kyouko_wire"
 version = "0.0.0"
 dependencies = [

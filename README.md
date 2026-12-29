@@ -1,8 +1,51 @@
 # kyouko
 
-HTTP/1 wire processing for clients and servers in the Open Gensokyo Network.
-The unpublished [`kyouko_wire`](crates/kyouko_wire/src/lib.rs) crate uses
-`no_std` with `alloc` and forbids unsafe Rust.
+HTTP/1 clients and servers for the Open Gensokyo Network. Both unpublished
+crates use `no_std` with `alloc` and forbid unsafe Rust.
+
+- [`kyouko_connection`](crates/kyouko_connection/src/lib.rs) drives one
+  exchange at a time on an asynchronous duplex stream.
+- [`kyouko_wire`](crates/kyouko_wire/src/lib.rs) parses and writes HTTP/1
+  messages independently of the transport.
+
+## Using a connection
+
+Wrap a `nitori_call::Receiver` whose family implements
+`nitori_io::Read<Metadata = ()>`, `Write<()>` and `Flush`. The application
+owns connection establishment, deadlines, routing and transport shutdown.
+
+- **Client** — Call `ClientConnection::send_request` with an iku
+  `RequestHead<Http1>` or `send_head` with a wire request line and fields.
+  For `Expect: 100-continue`, call `read_response` once per response.
+  A 103 leaves the wait in place. A 100 permits upload. If the application
+  deadline expires, cancel the read and call `continue_after_timeout`.
+  Partial input survives. An early final response ends the upload.
+- **Server** — Call `ServerConnection::read_request`. An idle close returns
+  `Ok(None)`. For a protocol failure, `rejection_status` suggests a status
+  to send with `reject`. For a valid request the application can call
+  `send_continue`, send other informational heads or send a final response
+  with `send_response`. HTTP/1.0 defaults to close and requires explicit
+  keep-alive for reuse. Set `ServerConfig::allow_http10` to false to reject it.
+- **Bodies** — A bodyless or zero-length send finishes at the head.
+  Otherwise call `write_body` for each piece and `finish_body` with an empty
+  or populated trailer section. Read `BodyEvent` values with `read_body`.
+  Payloads share the read allocation. Only chunked bodies carry trailers.
+  An interrupted send after any accepted byte or during flush ends reuse.
+- **Reuse** — Check `is_reusable` after completing an exchange. Close the
+  transport when persistence ends, including after EOF-delimited output.
+  A server exposes buffered pipelined requests only after flushing the
+  preceding response. Responding before the request ends forces close by
+  default. A positive `max_unread_drain_bytes` allows discarding a fixed
+  remainder only when it fits both the budget and the bytes already read.
+  The read window is at most 8 KiB and capped by `Limits::section` (a zero
+  limit permits one probe octet to detect EOF).
+- **Switching** — After a successful CONNECT or negotiated 101,
+  `into_upgraded` returns a duplex `UpgradedIo` that delivers every
+  prefetched octet before reading the transport. The application verifies
+  protocol-specific handshakes such as WebSocket acceptance.
+
+See the [duplex examples](crates/kyouko_connection/tests/exchanges.rs)
+for complete exchanges.
 
 ## Reading a message
 
@@ -54,7 +97,8 @@ separators. It rejects folded fields, whitespace before colons, empty framing
 list members, conflicting lengths and any combination of Transfer-Encoding
 and Content-Length. Equal decimal lengths serialize as one value.
 It recognizes the compression coding names in RFC 9112 §7.2 for framing.
-Applications handle compression, trailer semantics, and any connection reuse.
+Applications handle compression and trailer semantics. The connection layer
+tracks persistence.
 Only the chunked coding is decoded here.
 
 ### Strict parsing and forwarding
@@ -87,7 +131,10 @@ scripts/check.sh
 The pinned nightly includes rustfmt, Clippy and the `x86_64-unknown-none`
 target. The check verifies public Git pins against both Cargo metadata and
 the lockfile, then runs formatting, lint, test, documentation and bare-metal
-checks. Keep the `nitori` and SNAFU revisions aligned with the pinned `iku`
+checks. The [curl test](crates/kyouko_connection/tests/curl.rs) uses
+loopback only and skips when curl is absent or socket creation is denied.
+Run `cargo test -p kyouko_connection --test curl -- --nocapture` to see
+any skip reason. Keep the `nitori` and SNAFU revisions aligned with the pinned `iku`
 workspace when changing dependencies.
 
 ## License

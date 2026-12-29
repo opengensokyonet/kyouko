@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/kyouko_wire"]
+members = ["crates/kyouko_wire", "crates/kyouko_connection"]
 resolver = "3"
 
 [workspace.package]
