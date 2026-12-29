@@ -1,0 +1,15 @@
+[package]
+name = "kyouko_wire"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Incremental HTTP/1 message syntax, framing and chunked coding for no_std"
+
+[dependencies]
+bytes.workspace = true
+iku_semantics.workspace = true
+iku_uri.workspace = true
+nitori_call.workspace = true
+nitori_io.workspace = true
+snafu.workspace = true
