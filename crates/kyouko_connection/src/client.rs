@@ -1,12 +1,12 @@
 //! Client request, informational response and final response phases.
 use crate::{
-    PolicyError, ReadHeadError, StateError, UpgradedIo, WriteError,
+    DetachedIo, PolicyError, ReadHeadError, StateError, UpgradedIo, WriteError,
     body::{BodyEvent, BodyResult, ReadBodyError, Reader, Writer},
     io::{BufferedIo, Fx, Rx, Tx},
     policy::{Exchange, Options, UpgradePolicy},
 };
 use alloc::vec::Vec;
-use bytes::BufMut;
+use bytes::{BufMut, Bytes};
 use iku_semantics::{
     field::{FieldName, SetField},
     head::RequestHead,
@@ -24,6 +24,33 @@ use kyouko_wire::{
 use nitori_call::Receiver;
 use nitori_io::{Flush, Read, Write};
 use snafu::{ResultExt, Snafu};
+
+/// A wire or policy error found before a request head can be sent.
+#[derive(Debug, Snafu)]
+#[snafu(module(prepare), visibility(pub(super)))]
+pub enum PrepareHeadError {
+    /// Invalid request syntax or framing, or insufficient output capacity.
+    #[snafu(display("cannot encode request"))]
+    Encode {
+        /// Wire diagnostic.
+        source: RequestEncodeError,
+    },
+    /// Invalid options or expectation.
+    #[snafu(transparent)]
+    Policy {
+        /// Connection rule.
+        source: PolicyError,
+    },
+}
+
+impl<W, F> From<PrepareHeadError> for SendRequestError<W, F> {
+    fn from(error: PrepareHeadError) -> Self {
+        match error {
+            PrepareHeadError::Encode { source } => Self::Encode { source },
+            PrepareHeadError::Policy { source } => Self::Policy { source },
+        }
+    }
+}
 
 /// Failure to start a request.
 #[derive(Debug, Snafu)]
@@ -75,6 +102,103 @@ impl ResponseHead {
     }
 }
 
+/// A first request head and its matching response state, for transports
+/// that can send application bytes while establishing the stream.
+pub struct PreparedHead {
+    bytes: Bytes,
+    body: Body,
+    pending: Pending,
+    limits: Limits,
+}
+
+impl core::fmt::Debug for PreparedHead {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PreparedHead")
+            .field("encoded_len", &self.bytes.len())
+            .field("body", &self.body)
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PreparedHead {
+    /// Apply the same encoding and checks as [ClientConnection::send_head].
+    /// Only offer requests safe to replay as early data.
+    pub fn new(
+        line: &RequestLine,
+        fields: &Fields,
+        limits: Limits,
+    ) -> Result<Self, PrepareHeadError> {
+        let head = EncodedHead::encode(line, fields, limits)?;
+        Ok(Self {
+            bytes: head.bytes.into(),
+            body: head.body,
+            pending: head.pending,
+            limits,
+        })
+    }
+
+    /// The complete head, excluding any body.
+    pub fn bytes(&self) -> &Bytes {
+        &self.bytes
+    }
+
+    /// Upload framing, as returned by [ClientConnection::send_head].
+    pub fn body(&self) -> Body {
+        self.body
+    }
+
+    /// Continue on the stream that accepted and flushed the entire head.
+    /// Sends nothing. If the transport rejected the head, discard this
+    /// value and decide separately whether to send a new request.
+    pub fn into_connection<Io>(self, io: Io) -> ClientConnection<Io> {
+        ClientConnection {
+            io: BufferedIo::new(io, self.limits),
+            phase: Phase::Request(self.pending),
+        }
+    }
+}
+
+struct EncodedHead {
+    bytes: Vec<u8>,
+    body: Body,
+    pending: Pending,
+}
+
+impl EncodedHead {
+    fn encode(
+        line: &RequestLine,
+        fields: &Fields,
+        limits: Limits,
+    ) -> Result<Self, PrepareHeadError> {
+        let mut out = Vec::new();
+        let body = encode_request(line, fields, &mut (&mut out).limit(limits.section))
+            .context(prepare::EncodeSnafu)?;
+        if line.version == HttpVersion::Http10 && fields.contains(&FieldName::UPGRADE) {
+            return Err(PolicyError::Http10Upgrade.into());
+        }
+        let exchange = Exchange::new(line.version, fields, UpgradePolicy::RequireOption)?;
+        let upload = match Writer::new(body) {
+            Some(w) if exchange.expect => Upload::Waiting(w),
+            Some(w) => Upload::Sending(w),
+            None if exchange.expect => return Err(PolicyError::EmptyExpectation.into()),
+            None => Upload::Complete,
+        };
+        let decoder = HeadDecoder::new(Incoming::Response(line.method().clone()), limits);
+        Ok(Self {
+            bytes: out,
+            body,
+            pending: Pending {
+                exchange,
+                upload,
+                method: line.method().clone(),
+                version: line.version,
+                decoder,
+            },
+        })
+    }
+}
+
 enum Upload {
     Waiting(Writer),
     Sending(Writer),
@@ -120,7 +244,7 @@ impl<Io> ClientConnection<Io> {
     /// after the final boundary disable reuse (RFC 9112 §9.2).
     pub fn is_reusable(&self) -> bool {
         self.io.check().is_ok()
-            && self.io.input.is_empty()
+            && self.io.input().is_empty()
             && match &self.phase {
                 Phase::Idle => true,
                 Phase::Response { reader, persist } => reader.done() && *persist,
@@ -130,6 +254,13 @@ impl<Io> ClientConnection<Io> {
     /// Abandon response processing permanently, without draining input.
     pub fn abandon(&mut self) {
         self.phase = Phase::Closed
+    }
+    /// Abandon HTTP in any phase and return the transport and all unread
+    /// bytes, even after closure or an interrupted send. This does not
+    /// flush or restore bytes already consumed by a decoder. Use
+    /// [Self::into_upgraded] to continue after a verified protocol switch.
+    pub fn into_parts(self) -> DetachedIo<Io> {
+        self.io.into_parts()
     }
     /// Consume the stream after 101 or CONNECT success.
     pub fn into_upgraded(self) -> Result<UpgradedIo<Io>, StateError> {
@@ -207,29 +338,10 @@ where
         if !self.is_reusable() {
             return Err(StateError::WrongPhase.into());
         }
-        let mut out = Vec::new();
-        let body = encode_request(line, fields, &mut (&mut out).limit(self.io.limits.section))
-            .context(EncodeSnafu)?;
-        if line.version == HttpVersion::Http10 && fields.contains(&FieldName::UPGRADE) {
-            return Err(PolicyError::Http10Upgrade.into());
-        }
-        let exchange = Exchange::new(line.version, fields, UpgradePolicy::RequireOption)?;
-        let upload = match Writer::new(body) {
-            Some(w) if exchange.expect => Upload::Waiting(w),
-            Some(w) => Upload::Sending(w),
-            None if exchange.expect => return Err(PolicyError::EmptyExpectation.into()),
-            None => Upload::Complete,
-        };
-        let decoder = HeadDecoder::new(Incoming::Response(line.method().clone()), self.io.limits);
-        self.io.send(&[&out], true).await?;
-        self.phase = Phase::Request(Pending {
-            exchange,
-            upload,
-            method: line.method().clone(),
-            version: line.version,
-            decoder,
-        });
-        Ok(body)
+        let head = EncodedHead::encode(line, fields, self.io.limits)?;
+        self.io.send(&[&head.bytes], true).await?;
+        self.phase = Phase::Request(head.pending);
+        Ok(head.body)
     }
     /// Send a request piece without copying the payload.
     pub async fn write_body(&mut self, data: &[u8]) -> BodyResult<Io> {

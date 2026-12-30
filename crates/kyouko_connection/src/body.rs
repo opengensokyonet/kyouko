@@ -3,7 +3,7 @@ use crate::{
     StateError, WriteError,
     io::{BufferedIo, Fx, Rx, Tx},
 };
-use bytes::{Buf, Bytes};
+use bytes::Bytes;
 use kyouko_wire::{
     Limits,
     chunk::{ChunkDecodeError, ChunkDecoder, ChunkEncodeError, ChunkEncoder, Event},
@@ -96,9 +96,9 @@ impl Reader {
                     }
                 }
             }
-            let input = &mut io.input;
+            let input = io.input();
             match self {
-                Self::UntilClose => return Ok(BodyEvent::Data(input.split().freeze())),
+                Self::UntilClose => return Ok(BodyEvent::Data(io.take(input.len()))),
                 Self::Fixed(left) => {
                     let n = input
                         .len()
@@ -107,28 +107,29 @@ impl Reader {
                     if *left == 0 {
                         *self = Self::Done;
                     }
-                    return Ok(BodyEvent::Data(input.split_to(n).freeze()));
+                    return Ok(BodyEvent::Data(io.take(n)));
                 }
                 Self::Chunked(decoder) => {
-                    let mut rest = &input[..];
-                    let event = decoder.decode(&mut rest).context(ChunkSnafu)?;
+                    let mut rest = input;
+                    let event = decoder.decode(&mut rest);
                     let used = input.len() - rest.len();
-                    if let Event::Data(data) = event {
-                        let len = data.len();
-                        input.advance(used - len);
-                        return Ok(BodyEvent::Data(input.split_to(len).freeze()));
-                    }
-                    let trailer = match event {
-                        Event::Trailer(field) => Some(field),
-                        Event::End => {
-                            *self = Self::Done;
-                            None
+                    let result = match event {
+                        Ok(Event::Data(data)) => {
+                            let len = data.len();
+                            io.advance(used - len);
+                            return Ok(BodyEvent::Data(io.take(len)));
                         }
-                        _ => None,
+                        Ok(Event::Trailer(field)) => Ok(Some(BodyEvent::Trailer(field))),
+                        Ok(Event::End) => {
+                            *self = Self::Done;
+                            Ok(Some(BodyEvent::End))
+                        }
+                        Ok(Event::NeedInput) => Ok(None),
+                        Err(error) => Err(error),
                     };
-                    input.advance(used);
-                    if let Some(field) = trailer {
-                        return Ok(BodyEvent::Trailer(field));
+                    io.advance(used);
+                    if let Some(event) = result.context(ChunkSnafu)? {
+                        return Ok(event);
                     }
                 }
                 Self::Done => return Ok(BodyEvent::End),

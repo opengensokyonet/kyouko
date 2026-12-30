@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod boundaries;
 mod support;
 use iku_semantics::{content_length::ContentLengthError, status::StatusCode};
 use kyouko_connection::{

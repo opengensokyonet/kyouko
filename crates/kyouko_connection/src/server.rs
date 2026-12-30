@@ -1,12 +1,12 @@
 //! Sequential server exchanges, including explicit informational responses.
 use crate::{
-    PolicyError, ReadHeadError, StateError, UpgradedIo, WriteError,
+    DetachedIo, PolicyError, ReadHeadError, StateError, UpgradedIo, WriteError,
     body::{BodyEvent, BodyResult, ReadBodyError, Reader, Writer},
     io::{BufferedIo, Fx, Rx, Tx},
     policy::{Exchange, Options, UpgradePolicy, add_option, normalize_close},
 };
 use alloc::vec::Vec;
-use bytes::{Buf, BufMut};
+use bytes::{BufMut, BytesMut};
 use iku_semantics::{
     content_length::{ContentLength, ContentLengthError, ContentLengthKey},
     field::SetField,
@@ -69,8 +69,17 @@ pub struct RequestHead {
     pub body: Body,
     /// True for an HTTP/1.1 100-continue expectation.
     pub expect_continue: bool,
+    from_initial_input: bool,
 }
 impl RequestHead {
+    /// Whether any part of this request came from the prefix supplied to
+    /// [ServerConnection::with_input]. This includes requests that continue
+    /// on the transport. When the prefix is TLS early data, apply replay
+    /// policy to every such request, including pipelined requests.
+    pub fn from_initial_input(&self) -> bool {
+        self.from_initial_input
+    }
+
     /// Apply the origin's scheme and optional fallback authority.
     pub fn into_semantics(
         self,
@@ -171,12 +180,29 @@ struct Active {
     reader: Reader,
 }
 enum Phase {
-    Listening(HeadDecoder),
+    Listening {
+        decoder: HeadDecoder,
+        from_initial_input: bool,
+    },
     Request(Active),
-    Response { writer: Writer, persist: bool },
+    Response {
+        writer: Writer,
+        persist: bool,
+    },
     Rejected,
     Switched,
     Closed,
+}
+
+impl Phase {
+    fn listening(config: ServerConfig, initial_remaining: usize) -> Self {
+        // The prefix precedes every transport byte. If any part of a request
+        // uses it, the first octet must too. Keep that fact across cancellation.
+        Self::Listening {
+            decoder: config.decoder(),
+            from_initial_input: initial_remaining != 0,
+        }
+    }
 }
 
 /// HTTP server over one ordered stream. A later request, even when fully
@@ -193,15 +219,37 @@ impl<Io> ServerConnection<Io> {
     }
     /// Start reading requests on this stream.
     pub fn with_config(io: Io, config: ServerConfig) -> Self {
+        Self::with_input(io, config, BytesMut::new())
+    }
+    /// Start with bytes already received from this transport, for example
+    /// accepted early data. Decode them before reading more from `io`.
+    /// The caller budgets this initial allocation separately from subsequent
+    /// read-ahead and must apply its replay policy before serving early requests.
+    pub fn with_input(io: Io, config: ServerConfig, input: BytesMut) -> Self {
+        let io = BufferedIo::with_input(io, config.limits, input);
         Self {
-            io: BufferedIo::new(io, config.limits),
+            phase: Phase::listening(config, io.initial_remaining()),
+            io,
             config,
-            phase: Phase::Listening(config.decoder()),
         }
+    }
+    /// Unconsumed bytes from [Self::with_input], excluding later transport
+    /// reads. This can reach zero during a request or a cancelled read.
+    /// Use [RequestHead::from_initial_input] for per-request attribution.
+    pub fn initial_input_remaining(&self) -> usize {
+        self.io.initial_remaining()
     }
     /// Whether the server is ready for a fresh request.
     pub fn is_reusable(&self) -> bool {
-        self.io.check().is_ok() && matches!(&self.phase, Phase::Listening(d) if !d.has_started())
+        self.io.check().is_ok()
+            && matches!(&self.phase, Phase::Listening { decoder, .. } if !decoder.has_started())
+    }
+    /// Abandon HTTP in any phase and return the transport and all unread
+    /// bytes, even after closure or an interrupted send. This does not
+    /// flush or restore bytes already consumed by a decoder. Use
+    /// [Self::into_upgraded] to continue after a verified protocol switch.
+    pub fn into_parts(self) -> DetachedIo<Io> {
+        self.io.into_parts()
     }
     /// Consume the connection after a flushed switch or successful CONNECT.
     pub fn into_upgraded(self) -> Result<UpgradedIo<Io>, StateError> {
@@ -213,7 +261,7 @@ impl<Io> ServerConnection<Io> {
     }
     fn complete(&mut self, persist: bool) {
         self.phase = if persist {
-            Phase::Listening(self.config.decoder())
+            Phase::listening(self.config, self.io.initial_remaining())
         } else {
             Phase::Closed
         };
@@ -227,9 +275,14 @@ where
     /// After protocol rejection use [Self::reject] once and close.
     pub async fn read_request(&mut self) -> Result<Option<RequestHead>, ReadHeadError<Rx<Io>>> {
         self.io.check()?;
-        let Phase::Listening(decoder) = &mut self.phase else {
+        let Phase::Listening {
+            decoder,
+            from_initial_input,
+        } = &mut self.phase
+        else {
             return Err(StateError::WrongPhase.into());
         };
+        let from_initial_input = *from_initial_input;
         let received = match self.io.head(decoder).await {
             Ok(Some(received)) => received,
             Ok(None) => {
@@ -265,6 +318,7 @@ where
             head,
             body,
             expect_continue,
+            from_initial_input,
         }))
     }
     /// Read a body fragment, trailer or end marker. A malformed body
@@ -376,7 +430,7 @@ where
             Reader::Done => Some(0),
             Reader::Fixed(n) => usize::try_from(n)
                 .ok()
-                .filter(|&n| n <= self.config.max_unread_drain_bytes && n <= self.io.input.len()),
+                .filter(|&n| n <= self.config.max_unread_drain_bytes && n <= self.io.input().len()),
             _ => None,
         };
         let persist = drain.is_some()
@@ -397,7 +451,7 @@ where
         }
         self.io.send(&[&out], true).await?;
         if persist {
-            self.io.input.advance(drain.unwrap_or(0))
+            self.io.advance(drain.unwrap_or(0))
         }
         if let Some(writer) = Writer::new(body) {
             self.phase = Phase::Response { writer, persist };

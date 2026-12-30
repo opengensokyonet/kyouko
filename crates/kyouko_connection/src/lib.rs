@@ -1,8 +1,15 @@
 //! Single-exchange-at-a-time HTTP/1 over a duplex nitori receiver.
 //!
 //! Heads and finished messages are flushed. When HTTP persistence ends,
-//! the owner must close the transport. A successful switch instead permits
-//! consuming the connection for an [UpgradedIo].
+//! the owner must close the transport. [ClientConnection::into_parts] and
+//! [ServerConnection::into_parts] abandon HTTP in any phase and return the
+//! transport (for example to send TLS `close_notify`) and all buffered unread
+//! bytes in [DetachedIo]. Consumed decoder input is not recoverable.
+//!
+//! [ClientConnection::into_upgraded] and [ServerConnection::into_upgraded]
+//! require a completed protocol switch and no interrupted send. They yield
+//! an [UpgradedIo] that reads the buffered prefix first. Both forms of
+//! handoff consume the connection after outstanding borrows have ended.
 //!
 //! Reads retain their decoder across cancellation. A cancelled send can
 //! be retried only before its first accepted octet. After partial output
@@ -21,7 +28,7 @@ mod policy;
 pub mod server;
 
 pub use client::ClientConnection;
-pub use io::{UpgradedIo, WriteError};
+pub use io::{DetachedIo, UpgradedIo, WriteError};
 pub use policy::PolicyError;
 pub use server::{ServerConfig, ServerConnection};
 

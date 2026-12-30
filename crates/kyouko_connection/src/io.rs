@@ -16,6 +16,17 @@ use nitori_io::{
 };
 use snafu::{ResultExt, Snafu};
 
+/// Transport and unconsumed bytes after abandoning HTTP processing.
+/// This does not certify a protocol switch or a reusable stream.
+#[derive(Debug)]
+#[must_use]
+pub struct DetachedIo<Io> {
+    /// The underlying receiver, for example to send TLS `close_notify`.
+    pub io: Io,
+    /// Buffered bytes preceding any further reads from the receiver.
+    pub unread: Bytes,
+}
+
 /// The switched stream. Reads deliver the buffered prefix before polling
 /// the transport. When dismantling this adapter, consume that prefix first.
 #[derive(Debug)]
@@ -123,25 +134,49 @@ pub(crate) type Fx<Io> = <<Io as Receiver>::Family as Flush>::Error;
 
 pub(crate) struct BufferedIo<Io> {
     io: Io,
-    pub input: BytesMut,
+    input: BytesMut,
+    initial_remaining: usize,
     pub limits: Limits,
     // Set at the first irreversible operation, cleared only on success.
     committed: Option<usize>,
 }
 impl<Io> BufferedIo<Io> {
     pub fn new(io: Io, limits: Limits) -> Self {
+        Self::with_input(io, limits, BytesMut::new())
+    }
+    pub fn with_input(io: Io, limits: Limits, input: BytesMut) -> Self {
         Self {
             io,
-            input: BytesMut::new(),
+            initial_remaining: input.len(),
+            input,
             limits,
             committed: None,
         }
     }
-    pub fn upgrade(self) -> UpgradedIo<Io> {
-        UpgradedIo {
+    pub fn input(&self) -> &[u8] {
+        &self.input
+    }
+    pub fn initial_remaining(&self) -> usize {
+        self.initial_remaining
+    }
+    pub fn advance(&mut self, n: usize) {
+        self.input.advance(n);
+        self.initial_remaining = self.initial_remaining.saturating_sub(n);
+    }
+    pub fn take(&mut self, n: usize) -> Bytes {
+        let bytes = self.input.split_to(n).freeze();
+        self.initial_remaining = self.initial_remaining.saturating_sub(n);
+        bytes
+    }
+    pub fn into_parts(self) -> DetachedIo<Io> {
+        DetachedIo {
             io: self.io,
             unread: self.input.freeze(),
         }
+    }
+    pub fn upgrade(self) -> UpgradedIo<Io> {
+        let DetachedIo { io, unread } = self.into_parts();
+        UpgradedIo { io, unread }
     }
     pub fn check(&self) -> Result<(), StateError> {
         match self.committed {
@@ -185,10 +220,10 @@ where
                 };
             }
             let mut bytes = &self.input[..];
-            let result = decoder.decode(&mut bytes).context(WireSnafu)?;
-            self.input.advance(self.input.len() - bytes.len());
-            if result.is_some() {
-                return Ok(result);
+            let result = decoder.decode(&mut bytes);
+            self.advance(self.input.len() - bytes.len());
+            if let Some(received) = result.context(WireSnafu)? {
+                return Ok(Some(received));
             }
         }
     }
