@@ -21,7 +21,6 @@ use kyouko_wire::{
         RequestLine, RequestLineError, RequestTargetError, StatusLine, StatusLineError,
         SyntaxError, Target, VersionError,
     },
-    stream::{ReadHeadError, ReadHeadHostExt as _},
 };
 use std::error::Error;
 
@@ -98,7 +97,11 @@ fn request_forms_roundtrip_and_reconstruct() {
         } else {
             out.extend_from_slice(b"Host: other.example\r\n\r\n");
         }
-        let received = server().decode(&mut out.as_slice()).unwrap().unwrap();
+        let received = server()
+            .with_http10(line.version == Http10)
+            .decode(&mut out.as_slice())
+            .unwrap()
+            .unwrap();
         let Head::Request(request) = received.head else {
             panic!()
         };
@@ -273,25 +276,25 @@ fn fragmented_request_keeps_pipeline() {
     }
 }
 #[test]
-fn stream_operation_handles_one_octet_reads_and_preserves_suffix() {
-    let mut input = b"GET / HTTP/1.1\r\nHost: host\r\n\r\nsecond".as_slice();
-    let received = input.sync_read_head_unpin(server()).unwrap().unwrap();
-    assert_eq!(received.body, Body::None);
-    assert_eq!(input, b"second");
-    assert!(matches!(
-        input.sync_read_head_unpin(server()),
-        Err(ReadHeadError::Truncated { .. })
-    ));
-    assert!(matches!(
-        b"GET / HTTP/1.1\n"
-            .as_slice()
-            .sync_read_head_unpin(server()),
-        Err(ReadHeadError::Rejected {
-            source: HeadDecodeError::Syntax {
-                source: SyntaxError::BareLf
-            }
-        })
-    ));
+fn http10_requires_explicit_opt_in_for_both_directions() {
+    for (incoming, raw) in [
+        (Incoming::Request, b"GET / HTTP/1.0\r\n\r\n".as_slice()),
+        (Incoming::Response(Method::GET), b"HTTP/1.0 204 OK\r\n\r\n"),
+    ] {
+        let new = || HeadDecoder::new(incoming.clone(), Limits::default());
+        for mut decoder in [new(), new().with_http10(true).http11_only()] {
+            let mut input = raw;
+            assert!(matches!(
+                decoder.decode(&mut input),
+                Err(HeadDecodeError::Http10Disabled)
+            ));
+            assert_eq!(input, b"\r\n");
+        }
+        let mut input = raw;
+        let mut enabled = new().with_http10(true);
+        assert!(enabled.decode(&mut input).unwrap().is_some());
+        assert!(input.is_empty());
+    }
 }
 #[test]
 fn host_and_version_policy() {
@@ -317,12 +320,10 @@ fn host_and_version_policy() {
             }
         })
     ));
-    let raw = b"GET / HTTP/1.0\r\n\r\n";
-    assert!(matches!(
-        server().http11_only().decode(&mut raw.as_slice()),
-        Err(HeadDecodeError::Http10Disabled)
-    ));
-    let Head::Request(req) = server().decode(&mut raw.as_slice()).unwrap().unwrap().head else {
+    let mut input = b"GET / HTTP/1.0\r\n\r\n".as_slice();
+    let mut decoder = server().with_http10(true);
+    let received = decoder.decode(&mut input).unwrap().unwrap();
+    let Head::Request(req) = received.head else {
         panic!()
     };
     req.into_semantics(Scheme::HTTP, Some(Authority::new(b"host").unwrap()))
@@ -388,27 +389,14 @@ fn bounds_include_every_crlf_and_every_duplicate() {
 }
 
 #[test]
-fn terminal_decoder_does_not_take_a_byte_from_the_source() {
-    let mut d = server();
-    d.decode(&mut b"GET / HTTP/1.0\r\n\r\n".as_slice())
-        .unwrap()
-        .unwrap();
+fn failed_decoder_leaves_subsequent_input_untouched() {
+    let mut decoder = server();
+    decoder.decode(&mut b"\n".as_slice()).unwrap_err();
     let mut input = b"NEXT".as_slice();
     assert!(matches!(
-        input.sync_read_head_unpin(d),
-        Err(ReadHeadError::Rejected {
-            source: HeadDecodeError::Complete
-        })
-    ));
-    assert_eq!(input, b"NEXT");
-    let mut d = server();
-    d.decode(&mut b"\n".as_slice()).unwrap_err();
-    assert!(matches!(
-        input.sync_read_head_unpin(d),
-        Err(ReadHeadError::Rejected {
-            source: HeadDecodeError::Syntax {
-                source: SyntaxError::Failed { .. }
-            }
+        decoder.decode(&mut input),
+        Err(HeadDecodeError::Syntax {
+            source: SyntaxError::Failed { .. }
         })
     ));
     assert_eq!(input, b"NEXT");
@@ -433,45 +421,13 @@ fn semantic_host_comes_from_absolute_target() {
 }
 
 #[test]
-fn stream_and_slice_stop_at_the_same_limit_violation() {
-    let bytes = b"GET / HTTP/1.1\r\nHost:x\r\n\r\nnext";
-    for section in 0..bytes.len() - 4 {
-        let new = || {
-            HeadDecoder::new(
-                Incoming::Request,
-                Limits {
-                    section,
-                    ..Limits::default()
-                },
-            )
-        };
-        let mut direct = bytes.as_slice();
-        let mut streamed = direct;
-        let direct_error = new().decode(&mut direct).unwrap_err();
-        let ReadHeadError::Rejected { source } = streamed.sync_read_head_unpin(new()).unwrap_err()
-        else {
-            panic!()
-        };
-        assert_eq!(direct, streamed);
-        assert_eq!(direct.len() + section + 1, bytes.len());
-        assert_eq!(direct_error.to_string(), source.to_string());
-    }
-}
-
-#[test]
 fn clean_eof_and_truncation_depend_on_the_entire_decoder_history() {
     for incoming in [Incoming::Request, Incoming::Response(Method::GET)] {
-        let mut decoder = HeadDecoder::new(incoming.clone(), Limits::default());
+        let mut decoder = HeadDecoder::new(incoming, Limits::default());
         assert!(!decoder.has_started());
         assert!(decoder.decode(&mut &[][..]).unwrap().is_none());
         assert!(!decoder.has_started());
         decoder.finish().unwrap();
-        assert!(
-            b"".as_slice()
-                .sync_read_head_unpin(HeadDecoder::new(incoming, Limits::default()))
-                .unwrap()
-                .is_none()
-        );
     }
     for bytes in [
         b"G".as_slice(),
@@ -479,18 +435,12 @@ fn clean_eof_and_truncation_depend_on_the_entire_decoder_history() {
         b"GET / HTTP/1.1\r\n",
         b"GET / HTTP/1.1\r\nHost:x\r",
     ] {
-        let mut decoder = server();
-        assert!(decoder.decode(&mut &bytes[..]).unwrap().is_none());
-        assert!(decoder.has_started());
-        assert!(matches!(decoder.finish(), Err(FinishError::Incomplete)));
         for split in 0..=bytes.len() {
             let mut decoder = server();
-            decoder.decode(&mut &bytes[..split]).unwrap();
-            let error = bytes[split..]
-                .as_ref()
-                .sync_read_head_unpin(decoder)
-                .unwrap_err();
-            assert!(matches!(error,ReadHeadError::Truncated{source} if source.completed()==0));
+            assert!(decoder.decode(&mut &bytes[..split]).unwrap().is_none());
+            assert!(decoder.decode(&mut &bytes[split..]).unwrap().is_none());
+            assert!(decoder.has_started());
+            assert!(matches!(decoder.finish(), Err(FinishError::Incomplete)));
         }
     }
 }

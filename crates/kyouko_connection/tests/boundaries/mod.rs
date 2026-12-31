@@ -5,7 +5,11 @@ use kyouko_connection::{
     DetachedIo,
     client::{PrepareHeadError, PreparedHead},
 };
-use kyouko_wire::head::{RequestEncodeError, RequestHostError};
+use kyouko_wire::{
+    fields::FieldError,
+    head::{HeadDecoder, Incoming, RequestEncodeError, RequestHostError},
+    line::SyntaxError,
+};
 
 const GET: &[u8] = b"GET / HTTP/1.1\r\nhost: a\r\n\r\n";
 const FIXED: &[u8] = b"POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 3\r\n\r\n";
@@ -13,6 +17,73 @@ const CHUNKED: &[u8] = b"POST / HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunke
 
 fn initial(prefix: &[u8], rest: &[u8]) -> ServerConnection<Stream<Memory>> {
     ServerConnection::with_input(stream(rest, 8192), ServerConfig::default(), prefix.into())
+}
+
+#[test]
+fn fragmented_head_returns_prefetched_body_before_transport_remainder() {
+    for split in 1..FIXED.len() {
+        // The last read fits the rest of the head and exactly the body.
+        let mut io = stream(&FIXED[..split], FIXED.len() - split + 3);
+        io.inner.wait_read = true;
+        let input = io.inner.input.clone();
+        let mut server = ServerConnection::new(io);
+        pending(server.read_request());
+        assert!(input.borrow().is_empty());
+        *input.borrow_mut() = [&FIXED[split..], b"abc", GET].concat().into();
+        let request = ready(server.read_request()).unwrap().unwrap();
+        assert!(matches!(request.body, Body::Fixed(n) if n.get() == 3));
+        let parts = server.into_parts();
+        assert_eq!(parts.unread.as_ref(), b"abc");
+        assert_eq!(parts.io.inner.input.borrow_mut().make_contiguous(), GET);
+    }
+}
+
+#[test]
+fn buffered_and_slice_decoding_stop_at_the_same_section_limit() {
+    let bytes = [GET, b"next"].concat();
+    for section in 0..GET.len() {
+        let limits = Limits {
+            section,
+            ..Limits::default()
+        };
+        let mut direct = bytes.as_slice();
+        let expected = HeadDecoder::new(Incoming::Request, limits)
+            .decode(&mut direct)
+            .unwrap_err();
+        let mut server = ServerConnection::with_config(
+            stream(&bytes, 8192),
+            ServerConfig {
+                limits,
+                ..Default::default()
+            },
+        );
+        let error = ready(server.read_request()).unwrap_err();
+        assert_eq!(error.rejection_status().unwrap().get(), 431);
+        let ReadHeadError::Wire { source } = error else {
+            panic!("unexpected rejection {error:?}");
+        };
+        for cause in [source, expected] {
+            let (in_fields, limit) = match cause {
+                HeadDecodeError::Syntax {
+                    source: SyntaxError::SectionLimit { limit },
+                } => (false, limit),
+                HeadDecodeError::Fields {
+                    source:
+                        FieldError::Syntax {
+                            source: SyntaxError::SectionLimit { limit },
+                        },
+                } => (true, limit),
+                other => panic!("unexpected rejection {other:?}"),
+            };
+            assert_eq!(limit, section);
+            assert_eq!(in_fields, section >= b"GET / HTTP/1.1\r\n".len());
+        }
+        let parts = server.into_parts();
+        let mut remaining = parts.unread.to_vec();
+        remaining.extend(parts.io.inner.input.borrow().iter().copied());
+        assert_eq!(direct, &bytes[section + 1..]);
+        assert_eq!(remaining, direct);
+    }
 }
 
 #[test]
@@ -342,6 +413,35 @@ fn prepared_upload_continues_without_resending_the_head() {
 }
 
 #[test]
+fn http11_rejects_http10_responses_even_after_interim_heads() {
+    let reply = b"HTTP/1.0 204 OK\r\n\r\n";
+    for interim in [false, true] {
+        let head = PreparedHead::new(
+            &line(b"GET / HTTP/1.1"),
+            &fields(&[b"host: a"]),
+            Limits::default(),
+        )
+        .unwrap();
+        let mut input = Vec::new();
+        if interim {
+            input.extend_from_slice(b"HTTP/1.1 103 Early Hints\r\n\r\n");
+        }
+        input.extend_from_slice(reply);
+        let mut client = head.into_connection(stream(&input, 8192));
+        if interim {
+            assert!(ready(client.read_response()).unwrap().is_interim());
+        }
+        assert!(matches!(
+            ready(client.read_response()),
+            Err(ReadHeadError::Wire {
+                source: HeadDecodeError::Http10Disabled
+            })
+        ));
+        assert!(!client.is_reusable());
+    }
+}
+
+#[test]
 fn prepared_requests_honor_both_peers_persistence() {
     let modern = b"HTTP/1.1 204 OK\r\n\r\n".as_slice();
     for (request, headers, reply) in [
@@ -357,8 +457,8 @@ fn prepared_requests_honor_both_peers_persistence() {
             b"HTTP/1.1 204 OK\r\nconnection: close\r\n\r\n",
         ),
         (
-            b"GET / HTTP/1.1",
-            fields(&[b"host: a"]),
+            b"GET / HTTP/1.0",
+            fields(&[b"host: a", b"connection: keep-alive"]),
             b"HTTP/1.0 204 OK\r\n\r\n",
         ),
     ] {

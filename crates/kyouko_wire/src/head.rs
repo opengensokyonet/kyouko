@@ -339,18 +339,25 @@ pub struct HeadDecoder {
     state: State,
 }
 impl HeadDecoder {
-    /// Accept both supported versions.
+    /// Decode one HTTP/1.1 head. HTTP/1.0 requires [Self::with_http10].
     pub fn new(incoming: Incoming, limits: Limits) -> Self {
         Self {
             limits,
-            allow_http10: true,
+            allow_http10: false,
             state: State::Start(incoming, Lines::default()),
         }
     }
-    /// Refuse HTTP/1.0 start-lines.
-    pub fn http11_only(mut self) -> Self {
-        self.allow_http10 = false;
+    /// Allow HTTP/1.0 request and status lines when enabled. Set this
+    /// before decoding the start-line. All framing checks still apply.
+    #[must_use = "use the returned decoder to apply the version policy"]
+    pub fn with_http10(mut self, enabled: bool) -> Self {
+        self.allow_http10 = enabled;
         self
+    }
+    /// Restore the default policy of rejecting HTTP/1.0 start-lines.
+    #[must_use = "use the returned decoder to apply the version policy"]
+    pub fn http11_only(self) -> Self {
+        self.with_http10(false)
     }
     /// Consume only a prefix. None means that more bytes are required.
     /// A complete head or an error terminates this decoder.

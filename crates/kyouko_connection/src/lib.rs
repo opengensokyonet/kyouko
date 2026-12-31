@@ -2,7 +2,7 @@
 //! connection state machines over a duplex `nitori_io` receiver.
 //!
 //! **Early preview (`0.1.0-alpha.1`):** Experimental API that may change
-//! before stability. Requires nightly Rust (via `kyouko_wire`). Also
+//! before stability. Requires nightly Rust. Also
 //! re-exported as `kyouko::connection` from the
 //! [`kyouko`](https://docs.rs/kyouko) umbrella crate.
 //!
@@ -17,7 +17,7 @@
 //! - [`server`], [`ServerConnection`], and [`ServerConfig`]: accept requests
 //!   (`read_request`), suggest rejection statuses (`rejection_status` /
 //!   `reject`), send informational and final responses, and configure
-//!   HTTP/1.0 and unread-drain policy.
+//!   unread-drain policy. HTTP/1.0 requests require [`ServerConfig::allow_http10`].
 //! - [`body`]: [`body::BodyEvent`], [`body::ReadBodyError`], and
 //!   [`body::WriteBodyError`].
 //! - Handoff and errors: [`DetachedIo`], [`UpgradedIo`], [`StateError`],

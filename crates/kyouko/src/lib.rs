@@ -7,7 +7,7 @@
 //! `kyouko_wire` or `kyouko_connection`.
 //!
 //! **Early preview (`0.1.0-alpha.1`):** APIs are experimental and may change
-//! before stability. Nightly Rust is required (`impl_trait_in_assoc_type`).
+//! before stability. Nightly Rust is required.
 //!
 //! # Feature flags
 //!
@@ -23,7 +23,7 @@
 //! # Module overview
 //!
 //! - `wire` (`feature = "wire"`): `head`, `line`, `fields`, `framing`,
-//!   `chunk`, `stream`, `Limits`, and `OutputError`.
+//!   `chunk`, `Limits`, and `OutputError`.
 //! - `connection` (`feature = "connection"`): `ClientConnection`,
 //!   `ServerConnection`, `ServerConfig`, `body`, `client`, `server`,
 //!   `DetachedIo`, `UpgradedIo`, `StateError`, `ReadHeadError`,
@@ -65,7 +65,8 @@
 //!
 //! Integration excerpt — driving an HTTPS/1.1 client exchange directly over
 //! `kasen_record::TlsStream` (requires `kasen_record`, an async context, a
-//! connected duplex `nitori_io` transport `io`, and a `tls_config` offering
+//! duplex `nitori_io` transport `io` with
+//! `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `tls_config` offering
 //! ALPN `http/1.1` against a concurrently running server; see
 //! `crates/kyouko_connection/tests/https.rs` and
 //! `crates/kyouko_connection/tests/exchanges.rs` for full runnable suites):

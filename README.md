@@ -145,7 +145,7 @@ where
 
 ### HTTPS/1.1 client over `kasen_record` (`kyouko::connection` + `kasen_record`)
 
-**Integration excerpt** — requires `kasen_record = "0.1.0-alpha.1"` alongside `kyouko = "0.1.0-alpha.1"`, an async context, a connected duplex `nitori_io` transport `io`, and a `kasen_handshake` `tls_config` offering ALPN `http/1.1` against a concurrently running server. Verify the negotiated ALPN protocol before sending HTTP/1.1 bytes, skip any `1xx` informational responses before checking the final status, and recover the `TlsStream` with `into_parts().io` to send TLS `close_notify`:
+**Integration excerpt** — requires `kasen_record = "0.1.0-alpha.1"` alongside `kyouko = "0.1.0-alpha.1"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `kasen_handshake` `tls_config` offering ALPN `http/1.1` against a concurrently running server. Verify the negotiated ALPN protocol before sending HTTP/1.1 bytes, skip any `1xx` informational responses before checking the final status, and recover the `TlsStream` with `into_parts().io` to send TLS `close_notify`:
 
 ```rust,ignore
 use kasen_record::{ClientRecordOptions, connect};
@@ -204,21 +204,21 @@ For complete, runnable client/server exchanges in this repository, see:
 Wrap a `nitori_call::Receiver` whose family implements `nitori_io::Read<Metadata = ()>`, `Write<()>`, and `Flush`. The application owns connection establishment, deadlines, routing, and transport shutdown.
 
 - **Client** — Call `ClientConnection::send_request` with an `iku_semantics` `RequestHead` or `send_head` with a wire request line and fields. For `Expect: 100-continue`, call `read_response` once per response: a `103` leaves the wait in place, a `100` permits upload, and if the application deadline expires, cancel the read and call `continue_after_timeout` (partial input survives; an early final response ends the upload).
-- **Server** — Call `ServerConnection::read_request`. An idle close returns `Ok(None)`. For a protocol failure, `rejection_status` suggests a status to send with `reject`. For a valid request, the application can call `send_continue`, send other informational heads, or send a final response with `send_response`. HTTP/1.0 defaults to close and requires explicit keep-alive for reuse; set `ServerConfig::allow_http10` to `false` to reject HTTP/1.0.
+- **Server** — Call `ServerConnection::read_request`. An idle close returns `Ok(None)`. For a protocol failure, `rejection_status` suggests a status to send with `reject`. For a valid request, the application can call `send_continue`, send other informational heads, or send a final response with `send_response`. The server rejects HTTP/1.0 by default and suggests `505`. To accept it, pass `ServerConfig { allow_http10: true, ..Default::default() }` to `ServerConnection::with_config`. HTTP/1.0 requires explicit keep-alive for reuse.
 - **Bodies** — A bodyless or zero-length send finishes at the head. Otherwise call `write_body` for each piece and `finish_body` with an empty or populated trailer section. Read `BodyEvent` values with `read_body`. Payloads share the read allocation, and only chunked bodies carry trailers. An interrupted send after any accepted byte or during flush ends reuse.
 - **Reuse** — Check `is_reusable` after completing an exchange, and close the transport when persistence ends (including after EOF-delimited output). A server exposes buffered pipelined requests only after flushing the preceding response. Responding before the request ends forces close by default; a positive `max_unread_drain_bytes` allows discarding a fixed remainder only when it fits both the budget and the bytes already read. The read window is at most 8 KiB and capped by `Limits::section` (a zero limit permits one probe octet to detect EOF).
 - **Switching** — After a successful `CONNECT` or negotiated `101`, `into_upgraded` returns a duplex `UpgradedIo` that delivers every prefetched octet before reading the transport. The application verifies protocol-specific handshakes such as WebSocket acceptance. To abandon HTTP in any phase (for example, to send TLS `close_notify`), use `into_parts` to recover `DetachedIo`.
 
 ## Reading and writing wire messages
 
-1. Construct `HeadDecoder` with the expected direction and, for a response, the request method. Feed successive byte slices or use `kyouko::wire::stream::read_head` on a buffered `nitori_io` source. It stops immediately after the empty line; `read_head` returns `Ok(None)` on clean EOF before the first octet and `ReadHeadError::Truncated` on EOF inside a head. For slice input, `decode` returning `None` requests more input; call `finish` at EOF.
+1. Construct `HeadDecoder` with the expected direction and, for a response, the request method. Pass successive slices to `decode(&mut input)` until it returns a head. The remaining `input` starts just after the empty line. Call `finish` at EOF. EOF before the first byte or after a complete head is clean. EOF within a head reports `FinishError::Incomplete`. For buffered asynchronous reads, use `ServerConnection::read_request` or `ClientConnection::read_response`. Both retain unread bytes for the body or handoff through `into_parts`.
 2. Follow the returned `Body` boundary: read the indicated length, drive `ChunkDecoder`, or consume a close-delimited response to EOF. Keep trailer fields separate and preserve unread bytes for the next message, a `CONNECT` tunnel, or a negotiated upgrade.
 3. Convert the head to `iku_semantics` when needed, supplying the connection scheme for origin-form and asterisk-form requests (an absolute URI supplies its own authority).
 4. Use `encode_request` and `encode_response` for outgoing heads, and `ChunkEncoder` (`chunk_into` / `finish_into`) for chunked bodies. All writers support `BufMut` destinations (`Vec<u8>`, `BytesMut`, fixed slices), and a capacity error leaves both the destination and chunk budget unchanged.
 
 ## Specifications and wire policy
 
-`kyouko` implements HTTP/1.1 and HTTP/1.0 message syntax and framing from [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html) over the shared [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html) value types in `iku`. It accepts HTTP/1.0 and HTTP/1.1 by default (`http11_only()` disables HTTP/1.0; `Transfer-Encoding` requires HTTP/1.1).
+`kyouko` implements HTTP/1.1 and HTTP/1.0 message syntax and framing from [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html) over the shared [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html) value types in `iku`. Head decoders accept only HTTP/1.1 by default. Use `HeadDecoder::new(incoming, limits).with_http10(true)` to allow HTTP/1.0. The client accepts HTTP/1.0 responses only for explicitly sent HTTP/1.0 requests. `Transfer-Encoding` requires HTTP/1.1.
 
 | Default limit (`Limits`) | Octets or count |
 | --- | ---: |
@@ -240,7 +240,7 @@ To prevent request smuggling and framing ambiguity:
 
 ## Development
 
-Install [rustup](https://rustup.rs/), Bash, and Python 3.11 or later. `rust-toolchain.toml` pins `nightly-2026-12-22` with `rustfmt`, `clippy`, and the `x86_64-unknown-none` target. Nightly language features (`impl_trait_in_assoc_type`) are required by `kyouko_wire`.
+Install [rustup](https://rustup.rs/), Bash, and Python 3.11 or later. `rust-toolchain.toml` pins `nightly-2026-12-22` with `rustfmt`, `clippy`, and the `x86_64-unknown-none` target.
 
 Build local API documentation:
 

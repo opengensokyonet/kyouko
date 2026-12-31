@@ -2,7 +2,7 @@
 mod loopback;
 mod support;
 
-use kyouko_connection::{ServerConnection, body::BodyEvent};
+use kyouko_connection::{ServerConfig, ServerConnection, body::BodyEvent};
 use kyouko_wire::{fields::Fields, framing::Body, line::HttpVersion};
 use std::{io, net::TcpListener, process::Command};
 use support::{Stream, ready, response};
@@ -43,7 +43,13 @@ fn curl_loopback() {
             ]);
         }
         let stdout = loopback::run(&listener, command, |socket| {
-            let mut server = ServerConnection::new(Stream::new(socket, 8192));
+            let mut server = ServerConnection::with_config(
+                Stream::new(socket, 8192),
+                ServerConfig {
+                    allow_http10: legacy,
+                    ..Default::default()
+                },
+            );
             if legacy {
                 let head = ready(server.read_request()).unwrap().unwrap();
                 assert_eq!(head.head.line().version, HttpVersion::Http10);

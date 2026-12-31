@@ -20,6 +20,4 @@ rustdoc-args = ["--cfg", "docsrs"]
 bytes.workspace = true
 iku_semantics.workspace = true
 iku_uri.workspace = true
-nitori_call.workspace = true
-nitori_io.workspace = true
 snafu.workspace = true

@@ -184,7 +184,8 @@ impl EncodedHead {
             None if exchange.expect => return Err(PolicyError::EmptyExpectation.into()),
             None => Upload::Complete,
         };
-        let decoder = HeadDecoder::new(Incoming::Response(line.method().clone()), limits);
+        let decoder = HeadDecoder::new(Incoming::Response(line.method().clone()), limits)
+            .with_http10(line.version == HttpVersion::Http10);
         Ok(Self {
             bytes: out,
             body,
@@ -234,6 +235,7 @@ impl<Io> ClientConnection<Io> {
         Self::with_limits(io, Limits::default())
     }
     /// Set receive and chunk limits and the outgoing head size budget.
+    #[must_use = "use the returned connection to apply the limits"]
     pub fn with_limits(io: Io, limits: Limits) -> Self {
         Self {
             io: BufferedIo::new(io, limits),
@@ -329,6 +331,7 @@ where
     /// Validate, send and flush a wire request head. No body or length
     /// zero finishes the send. Otherwise write pieces then finish the body.
     /// With Expect, read responses until 100 or explicitly end the wait.
+    /// An HTTP/1.0 request also permits an HTTP/1.0 response for this exchange.
     pub async fn send_head(
         &mut self,
         line: &RequestLine,
@@ -376,6 +379,7 @@ where
     /// Read exactly one response, including 100 and 103. May also be used
     /// during upload to detect early final responses. An early final stops
     /// the upload and disables reuse. Cancellation retains head progress.
+    /// HTTP/1.1 requests reject HTTP/1.0 responses, even after an interim head.
     pub async fn read_response(&mut self) -> Result<ResponseHead, ReadHeadError<Rx<Io>>> {
         self.io.check()?;
         let Phase::Request(pending) = &mut self.phase else {

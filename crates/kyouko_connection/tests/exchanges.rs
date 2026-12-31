@@ -86,11 +86,23 @@ fn pair(
     ClientConnection<Stream<Memory>>,
     ServerConnection<Stream<Memory>>,
 ) {
+    pair_with_config(step, ServerConfig::default())
+}
+fn pair_with_config(
+    step: usize,
+    config: ServerConfig,
+) -> (
+    ClientConnection<Stream<Memory>>,
+    ServerConnection<Stream<Memory>>,
+) {
     let a = stream(b"", step);
     let mut b = stream(b"", step);
     b.inner.input = a.inner.output.clone();
     b.inner.output = a.inner.input.clone();
-    (ClientConnection::new(a), ServerConnection::new(b))
+    (
+        ClientConnection::new(a),
+        ServerConnection::with_config(b, config),
+    )
 }
 fn pending<T>(f: impl Future<Output = T>) {
     assert!(
@@ -288,7 +300,13 @@ fn versions_persistence_and_no_body() {
         ("1.1", None, true),
     ] {
         for (method, code) in [("HEAD", 200), ("GET", 204), ("GET", 304)] {
-            let (mut c, mut s) = pair(1);
+            let (mut c, mut s) = pair_with_config(
+                1,
+                ServerConfig {
+                    allow_http10: version == "1.0",
+                    ..Default::default()
+                },
+            );
             let line = line(format!("{method} / HTTP/{version}").as_bytes());
             let mut h = fields(&[b"host: test"]);
             if let Some(option) = option {
@@ -327,22 +345,23 @@ fn versions_persistence_and_no_body() {
             assert_eq!(s.is_reusable(), reuse);
         }
     }
-    let mut s = ServerConnection::with_config(
-        stream(b"GET / HTTP/1.0\r\n\r\n", 1),
-        ServerConfig {
-            allow_http10: false,
-            ..Default::default()
-        },
-    );
-    assert_eq!(
-        ready(s.read_request())
-            .unwrap_err()
-            .rejection_status()
-            .unwrap()
-            .get(),
-        505
-    );
 }
+
+#[test]
+fn default_server_rejects_http10_requests() {
+    assert!(!ServerConfig::default().allow_http10);
+    let mut server = ServerConnection::new(stream(b"GET / HTTP/1.0\r\n\r\n", 8192));
+    let error = ready(server.read_request()).unwrap_err();
+    assert_eq!(error.rejection_status().unwrap().get(), 505);
+    assert!(matches!(
+        error,
+        ReadHeadError::Wire {
+            source: HeadDecodeError::Http10Disabled
+        }
+    ));
+    assert!(!server.is_reusable());
+}
+
 #[test]
 fn eof_and_abandonment() {
     let (mut c, mut s) = pair(1);
@@ -786,7 +805,11 @@ fn fixed_upload_and_http10_response_policy() {
     ] {
         let raw = format!("HTTP/1.0 200 OK\r\nContent-Length: 0\r\n{extra}\r\n");
         let mut client = ClientConnection::new(stream(raw.as_bytes(), 1));
-        get(&mut client);
+        ready(client.send_head(
+            &line(b"GET / HTTP/1.0"),
+            &fields(&[b"host: example", b"connection: keep-alive"]),
+        ))
+        .unwrap();
         ready(client.read_response()).unwrap();
         assert_eq!(client.is_reusable(), reuse);
     }

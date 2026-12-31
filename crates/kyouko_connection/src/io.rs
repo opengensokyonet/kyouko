@@ -144,6 +144,7 @@ impl<Io> BufferedIo<Io> {
     pub fn new(io: Io, limits: Limits) -> Self {
         Self::with_input(io, limits, BytesMut::new())
     }
+    #[must_use = "use the returned transport to retain the buffered input"]
     pub fn with_input(io: Io, limits: Limits, input: BytesMut) -> Self {
         Self {
             io,

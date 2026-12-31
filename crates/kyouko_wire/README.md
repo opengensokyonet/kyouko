@@ -2,7 +2,7 @@
 
 Incremental HTTP/1.1 and HTTP/1.0 message syntax, framing, and chunked transfer coding ([RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html)) over `iku_semantics` ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html)), transport-independent and `no_std` with `alloc`. Forbids `unsafe` code.
 
-> **Early preview (`0.1.0-alpha.1`):** Experimental preview release. Public APIs may change before stability. Nightly Rust is required (`impl_trait_in_assoc_type`).
+> **Early preview (`0.1.0-alpha.1`):** Experimental preview release. Public APIs may change before stability.
 
 Also re-exported as `kyouko::wire` from the [`kyouko`](https://docs.rs/kyouko) umbrella crate.
 
@@ -14,6 +14,8 @@ kyouko_wire = "0.1.0-alpha.1"
 ```
 
 ## Example
+
+`HeadDecoder` accepts HTTP/1.1 by default. Call `.with_http10(true)` before decoding to allow HTTP/1.0. Keep the unconsumed part of the final slice for the body or next message.
 
 **Runnable example** (requires only `kyouko_wire = "0.1.0-alpha.1"`):
 

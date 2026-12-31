@@ -2,7 +2,7 @@
 //! transfer coding ([RFC 9112]) over `iku_semantics` ([RFC 9110]).
 //!
 //! **Early preview (`0.1.0-alpha.1`):** Experimental API that may change
-//! before stability. Requires nightly Rust (`impl_trait_in_assoc_type`).
+//! before stability.
 //! Also re-exported as `kyouko::wire` from the
 //! [`kyouko`](https://docs.rs/kyouko) umbrella crate.
 //!
@@ -18,11 +18,11 @@
 //! - [`fields`]: field-section parsing and serialization helpers.
 //! - [`framing`]: RFC 9112 body-length and framing resolution ([`framing::Body`]).
 //! - [`chunk`]: incremental [`chunk::ChunkDecoder`] and [`chunk::ChunkEncoder`].
-//! - [`stream`]: asynchronous [`stream::read_head`] over buffered `nitori_io`
-//!   sources.
 //! - [`Limits`] and [`OutputError`]: configurable inclusive wire bounds and
 //!   output buffer capacity errors.
 //!
+//! [`head::HeadDecoder`] accepts HTTP/1.1 by default. Use
+//! [`head::HeadDecoder::with_http10`] to also accept HTTP/1.0.
 //! A decoded head stops immediately after the empty line, before any body or
 //! pipelined bytes. Feed successive fragments whenever a decoder asks for
 //! more input, and call its `finish` method at EOF.
@@ -57,7 +57,6 @@
 #![no_std]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
-#![feature(impl_trait_in_assoc_type)]
 
 extern crate alloc;
 
@@ -67,7 +66,6 @@ pub mod framing;
 pub mod head;
 pub mod line;
 mod output;
-pub mod stream;
 
 pub use output::OutputError;
 

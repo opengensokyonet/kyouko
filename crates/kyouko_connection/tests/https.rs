@@ -466,10 +466,12 @@ fn psk_resumption_then_early_get_without_replay() {
         assert_eq!(first.body(), Body::None);
         let offer = Bytes::from([first.bytes().as_ref(), second.bytes().as_ref()].concat());
         let (a, b) = pair(1);
+        let mut config = endpoints.client();
+        config.settings.early_data = true;
         let (c, s) = handshake(
             connect_with_early_data(
                 a,
-                endpoints.client(),
+                config,
                 ClientRecordOptions::new().with_early_data(true),
                 offer.clone(),
             ),

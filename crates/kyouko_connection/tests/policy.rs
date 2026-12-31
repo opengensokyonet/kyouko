@@ -3,7 +3,7 @@ mod support;
 
 use iku_semantics::{connection::options, field::FieldName, head::RequestHead, status::StatusCode};
 use kyouko_connection::{
-    ClientConnection, PolicyError, ReadHeadError, ServerConnection, body::BodyEvent,
+    ClientConnection, PolicyError, ReadHeadError, ServerConfig, ServerConnection, body::BodyEvent,
     client::SendRequestError, server::SendResponseError,
 };
 use kyouko_wire::{
@@ -47,7 +47,13 @@ fn stream(input: &[u8]) -> Stream<Duplex<'_>> {
 
 fn closing_response(request: &[u8], code: u16, lines: &[&[u8]]) -> Fields {
     let mut io = stream(request);
-    let mut server = ServerConnection::new(&mut io);
+    let mut server = ServerConnection::with_config(
+        &mut io,
+        ServerConfig {
+            allow_http10: true,
+            ..Default::default()
+        },
+    );
     let request = ready(server.read_request()).unwrap().unwrap();
     let body = ready(server.send_response(response(code, lines))).unwrap();
     if code == 200 {
@@ -63,7 +69,8 @@ fn closing_response(request: &[u8], code: u16, lines: &[&[u8]]) -> Fields {
     let mut decoder = HeadDecoder::new(
         Incoming::Response(request.head.line().method().clone()),
         Limits::default(),
-    );
+    )
+    .with_http10(true);
     let received = decoder.decode(&mut wire).unwrap().unwrap();
     assert!(wire.is_empty());
     assert_eq!(received.body, body);

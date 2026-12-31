@@ -13,6 +13,8 @@ HTTP/1.1 and HTTP/1.0 wire codecs and connection state machines for [Open Gensok
 | `wire` | yes | `kyouko::wire` | [`kyouko_wire`](https://docs.rs/kyouko_wire) |
 | `connection` | yes | `kyouko::connection` | [`kyouko_connection`](https://docs.rs/kyouko_connection) |
 
+Head decoders and servers default to HTTP/1.1. To enable HTTP/1.0, call `.with_http10(true)` on a `HeadDecoder` or set `ServerConfig::allow_http10` to `true`. Clients accept HTTP/1.0 responses only for HTTP/1.0 requests.
+
 ## Installation
 
 Default features (`wire`, `connection`):
@@ -118,7 +120,7 @@ where
 
 ### HTTPS/1.1 client over `kasen_record` (`kyouko::connection`)
 
-**Integration excerpt** — requires `kasen_record = "0.1.0-alpha.1"`, an async context, a connected duplex `nitori_io` transport `io`, and a `tls_config` offering ALPN `http/1.1` against a concurrently running server:
+**Integration excerpt** — requires `kasen_record = "0.1.0-alpha.1"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `tls_config` offering ALPN `http/1.1` against a concurrently running server:
 
 ```rust,ignore
 use kasen_record::{ClientRecordOptions, connect};

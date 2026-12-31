@@ -29,33 +29,19 @@ use nitori_io::{Flush, Read, Write};
 use snafu::{ResultExt, Snafu};
 
 /// Server policies applied to each exchange.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct ServerConfig {
     /// Wire budgets, including the read-ahead ceiling.
     pub limits: Limits,
-    /// Accept HTTP/1.0, default true.
+    /// Accept HTTP/1.0 requests. Disabled by default.
     pub allow_http10: bool,
     /// Permit discarding a complete fixed-length remainder already in
     /// memory up to this size. Zero disables discarding.
     pub max_unread_drain_bytes: usize,
 }
-impl Default for ServerConfig {
-    fn default() -> Self {
-        Self {
-            limits: Limits::default(),
-            allow_http10: true,
-            max_unread_drain_bytes: 0,
-        }
-    }
-}
 impl ServerConfig {
     fn decoder(self) -> HeadDecoder {
-        let decoder = HeadDecoder::new(Incoming::Request, self.limits);
-        if self.allow_http10 {
-            decoder
-        } else {
-            decoder.http11_only()
-        }
+        HeadDecoder::new(Incoming::Request, self.limits).with_http10(self.allow_http10)
     }
 }
 
@@ -213,11 +199,12 @@ pub struct ServerConnection<Io> {
     phase: Phase,
 }
 impl<Io> ServerConnection<Io> {
-    /// Use default wire and persistence policies.
+    /// Accept HTTP/1.1 requests with default wire limits and persistence policies.
     pub fn new(io: Io) -> Self {
         Self::with_config(io, ServerConfig::default())
     }
     /// Start reading requests on this stream.
+    #[must_use = "use the returned connection to serve requests"]
     pub fn with_config(io: Io, config: ServerConfig) -> Self {
         Self::with_input(io, config, BytesMut::new())
     }
@@ -225,6 +212,7 @@ impl<Io> ServerConnection<Io> {
     /// accepted early data. Decode them before reading more from `io`.
     /// The caller budgets this initial allocation separately from subsequent
     /// read-ahead and must apply its replay policy before serving early requests.
+    #[must_use = "use the returned connection to process the buffered input"]
     pub fn with_input(io: Io, config: ServerConfig, input: BytesMut) -> Self {
         let io = BufferedIo::with_input(io, config.limits, input);
         Self {

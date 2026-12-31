@@ -2,7 +2,7 @@
 
 Single-exchange-at-a-time HTTP/1.1 and HTTP/1.0 client and server connection state machines over an asynchronous duplex `nitori_io` receiver, including `CONNECT` and `101 Switching Protocols` handoff (`UpgradedIo` / `DetachedIo`). Builds in `no_std` with `alloc` and forbids `unsafe` code.
 
-> **Early preview (`0.1.0-alpha.1`):** Experimental preview release. Public APIs may change before stability. Nightly Rust is required (via `kyouko_wire`).
+> **Early preview (`0.1.0-alpha.1`):** Experimental preview release. Public APIs may change before stability. Nightly Rust is required.
 
 Also re-exported as `kyouko::connection` from the [`kyouko`](https://docs.rs/kyouko) umbrella crate.
 
@@ -15,8 +15,8 @@ kyouko_connection = "0.1.0-alpha.1"
 
 ## Overview
 
-- **`ClientConnection`**: sends `iku_semantics` or raw wire requests, supports `Expect: 100-continue` (`continue_after_timeout`), reads informational and final responses, and streams fixed-length, chunked, or close-delimited bodies.
-- **`ServerConnection` & `ServerConfig`**: accepts HTTP/1.1 and optional HTTP/1.0 requests, suggests rejection statuses (`rejection_status` / `reject`), handles `100 Continue` and other informational heads, and enforces unread-drain budgets.
+- **`ClientConnection`**: sends `iku_semantics` or raw wire requests, supports `Expect: 100-continue` (`continue_after_timeout`), reads informational and final responses, and streams fixed-length, chunked, or close-delimited bodies. Only an HTTP/1.0 request permits an HTTP/1.0 response.
+- **`ServerConnection` & `ServerConfig`**: accepts HTTP/1.1 by default and HTTP/1.0 with `allow_http10: true`, suggests rejection statuses (`rejection_status` / `reject`), handles `100 Continue` and other informational heads, and enforces unread-drain budgets.
 - **Handoff**: `into_upgraded` yields a duplex `UpgradedIo` preserving prefetched octets after `CONNECT` or `101`; `into_parts` recovers `DetachedIo` in any phase.
 
 ## Quick start
@@ -80,7 +80,7 @@ where
 
 ### Stacking directly over `kasen_record::TlsStream` (HTTPS/1.1)
 
-**Integration excerpt** — requires `kyouko_wire = "0.1.0-alpha.1"`, `kasen_record = "0.1.0-alpha.1"`, an async context, a connected duplex `nitori_io` transport `io`, and a `tls_config` offering ALPN `http/1.1` against a concurrently running server:
+**Integration excerpt** — requires `kyouko_wire = "0.1.0-alpha.1"`, `kasen_record = "0.1.0-alpha.1"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `tls_config` offering ALPN `http/1.1` against a concurrently running server:
 
 ```rust,ignore
 use kasen_record::{ClientRecordOptions, connect};
