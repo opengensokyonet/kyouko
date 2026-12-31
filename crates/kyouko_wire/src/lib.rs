@@ -1,11 +1,39 @@
-//! Incremental HTTP/1 message syntax and framing (RFC 9112).
+//! Incremental HTTP/1.1 and HTTP/1.0 message syntax, framing, and chunked
+//! transfer coding ([RFC 9112]) over `iku_semantics` ([RFC 9110]).
 //!
-//! A head stops before any body or pipelined bytes. Feed more fragments
-//! when a decoder needs input, and call its finish method at EOF.
+//! **Early preview (`0.1.0-alpha.1`):** Experimental API that may change
+//! before stability. Requires nightly Rust (`impl_trait_in_assoc_type`).
+//! Also re-exported as `kyouko::wire` from the
+//! [`kyouko`](https://docs.rs/kyouko) umbrella crate.
+//!
+//! This crate builds in `no_std` environments with `alloc` and forbids
+//! `unsafe` code.
+//!
+//! # Modules and key types
+//!
+//! - [`head`]: incremental [`head::HeadDecoder`], outgoing head encoders, and
+//!   conversions to and from `iku_semantics`.
+//! - [`mod@line`]: HTTP version, request-line, status-line, and request-target
+//!   syntax types.
+//! - [`fields`]: field-section parsing and serialization helpers.
+//! - [`framing`]: RFC 9112 body-length and framing resolution ([`framing::Body`]).
+//! - [`chunk`]: incremental [`chunk::ChunkDecoder`] and [`chunk::ChunkEncoder`].
+//! - [`stream`]: asynchronous [`stream::read_head`] over buffered `nitori_io`
+//!   sources.
+//! - [`Limits`] and [`OutputError`]: configurable inclusive wire bounds and
+//!   output buffer capacity errors.
+//!
+//! A decoded head stops immediately after the empty line, before any body or
+//! pipelined bytes. Feed successive fragments whenever a decoder asks for
+//! more input, and call its `finish` method at EOF.
+//!
+//! # Example
 //!
 //! ```
 //! use kyouko_wire::{
-//!     Limits, chunk::{ChunkDecoder, Event}, framing::Body,
+//!     Limits,
+//!     chunk::{ChunkDecoder, Event},
+//!     framing::Body,
 //!     head::{HeadDecoder, Incoming},
 //! };
 //!
@@ -23,6 +51,9 @@
 //! body.finish()?;
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! [RFC 9110]: https://www.rfc-editor.org/rfc/rfc9110.html
+//! [RFC 9112]: https://www.rfc-editor.org/rfc/rfc9112.html
 #![no_std]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

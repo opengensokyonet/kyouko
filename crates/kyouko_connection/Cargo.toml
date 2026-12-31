@@ -2,12 +2,22 @@
 name = "kyouko_connection"
 version.workspace = true
 edition.workspace = true
-publish.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+documentation = "https://docs.rs/kyouko_connection"
+readme = "README.md"
 description = "HTTP/1 client and server state machines over a single asynchronous stream"
+keywords = ["http", "http1", "http11", "async", "no-std"]
+categories = ["network-programming", "web-programming::http-client", "web-programming::http-server", "no-std"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-kyouko_wire = { path = "../kyouko_wire" }
+kyouko_wire.workspace = true
 bytes.workspace = true
 iku_semantics.workspace = true
 iku_uri.workspace = true

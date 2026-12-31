@@ -2,9 +2,19 @@
 name = "kyouko_wire"
 version.workspace = true
 edition.workspace = true
-publish.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+documentation = "https://docs.rs/kyouko_wire"
+readme = "README.md"
 description = "Incremental HTTP/1 message syntax, framing and chunked coding for no_std"
+keywords = ["http", "http1", "http11", "wire", "no-std"]
+categories = ["network-programming", "web-programming::http-client", "web-programming::http-server", "no-std"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 bytes.workspace = true

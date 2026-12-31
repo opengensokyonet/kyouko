@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Compare Cargo metadata and Cargo.lock with the workspace's exact Git pins."""
+"""Compare Cargo metadata and Cargo.lock with the workspace's declared Git pins.
+
+With no Git sources declared in Cargo.toml, both metadata and Cargo.lock must be
+free of Git dependencies.
+"""
 import json
 import re
 import sys
@@ -40,4 +44,4 @@ for label, packages in [("metadata", metadata), ("lockfile", locked)]:
         errors.append(f"{label}: missing {name}")
 if errors:
     sys.exit("\n".join(errors))
-print(f"git sources ok: {', '.join(sorted(declared))}")
+print("git sources ok:", ", ".join(sorted(declared)) or "none")

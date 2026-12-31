@@ -1,0 +1,26 @@
+[package]
+name = "kyouko"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+documentation = "https://docs.rs/kyouko"
+readme = "README.md"
+description = "HTTP/1.1 and HTTP/1.0 wire codecs and connection state machines for Open Gensokyo Network"
+keywords = ["http", "http1", "http11", "wire", "no-std"]
+categories = ["network-programming", "web-programming::http-client", "web-programming::http-server", "no-std"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = ["wire", "connection"]
+wire = ["dep:kyouko_wire"]
+connection = ["wire", "dep:kyouko_connection"]
+
+[dependencies]
+kyouko_wire = { workspace = true, optional = true }
+kyouko_connection = { workspace = true, optional = true }
