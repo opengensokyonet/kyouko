@@ -4,7 +4,7 @@ HTTP/1.1 and HTTP/1.0 clients, servers, and wire codecs for [Open Gensokyo Netwo
 
 `kyouko` implements incremental HTTP/1 message syntax, framing, chunked transfer coding (RFC 9112), and single-exchange-at-a-time client and server connection state machines built on the shared HTTP semantics of `iku` (RFC 9110) and the `nitori_io` asynchronous I/O traits. All crates use `no_std` with `alloc` and forbid `unsafe` code.
 
-> **Early preview (`0.1.0-alpha.1`):** All crates in this repository are experimental preview releases. Public APIs and feature sets may change before stability. Nightly Rust is required (see [Development](#development)).
+> **Early preview (`0.1.0-alpha.2`):** All crates in this repository are experimental preview releases. Public APIs and feature sets may change before stability. Nightly Rust is required (see [Development](#development)).
 
 Source: [opengensokyonet/kyouko](https://github.com/opengensokyonet/kyouko).
 
@@ -27,28 +27,28 @@ Default features (`wire`, `connection`):
 
 ```toml
 [dependencies]
-kyouko = "0.1.0-alpha.1"
+kyouko = "0.1.0-alpha.2"
 ```
 
 Wire codec only:
 
 ```toml
 [dependencies]
-kyouko = { version = "0.1.0-alpha.1", default-features = false, features = ["wire"] }
+kyouko = { version = "0.1.0-alpha.2", default-features = false, features = ["wire"] }
 ```
 
 Or depend on a subcrate directly:
 
 ```toml
 [dependencies]
-kyouko_wire = "0.1.0-alpha.1"
+kyouko_wire = "0.1.0-alpha.2"
 ```
 
 ## Quick start
 
 ### Incremental head and chunked body decoding (`kyouko::wire`)
 
-**Runnable example** (requires only `kyouko = "0.1.0-alpha.1"`): feed fragmented input across head and chunk boundaries while preserving trailing bytes for a subsequent pipelined message, tunnel, or protocol upgrade:
+**Runnable example** (requires only `kyouko = "0.1.0-alpha.2"`): feed fragmented input across head and chunk boundaries while preserving trailing bytes for a subsequent pipelined message, tunnel, or protocol upgrade:
 
 ```rust
 use kyouko::wire::{
@@ -84,10 +84,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```toml
 [dependencies]
-kyouko = "0.1.0-alpha.1"
-iku_semantics = "0.1.0-alpha.1"
-nitori_call = "0.1.0-alpha.2"
-nitori_io = "0.1.0-alpha.2"
+kyouko = "0.1.0-alpha.2"
+iku_semantics = "0.1.0-alpha.2"
+nitori_call = "0.1.0-alpha.3"
+nitori_io = "0.1.0-alpha.3"
 ```
 
 ```rust,no_run
@@ -145,7 +145,7 @@ where
 
 ### HTTPS/1.1 client over `kasen_record` (`kyouko::connection` + `kasen_record`)
 
-**Integration excerpt** — requires `kasen_record = "0.1.0-alpha.1"` alongside `kyouko = "0.1.0-alpha.1"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `kasen_handshake` `tls_config` offering ALPN `http/1.1` against a concurrently running server. Verify the negotiated ALPN protocol before sending HTTP/1.1 bytes, skip any `1xx` informational responses before checking the final status, and recover the `TlsStream` with `into_parts().io` to send TLS `close_notify`:
+**Integration excerpt** — requires `kasen_record = "0.1.0-alpha.2"` alongside `kyouko = "0.1.0-alpha.2"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `kasen_handshake` `tls_config` offering ALPN `http/1.1` against a concurrently running server. Verify the negotiated ALPN protocol before sending HTTP/1.1 bytes, skip any `1xx` informational responses before checking the final status, and recover the `TlsStream` with `into_parts().io` to send TLS `close_notify`:
 
 ```rust,ignore
 use kasen_record::{ClientRecordOptions, connect};

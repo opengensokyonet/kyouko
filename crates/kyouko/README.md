@@ -4,7 +4,7 @@ HTTP/1.1 and HTTP/1.0 wire codecs and connection state machines for [Open Gensok
 
 `kyouko` is a thin `no_std` (with `alloc`) umbrella crate re-exporting `kyouko_wire` and `kyouko_connection` behind Cargo features. It forbids `unsafe` code.
 
-> **Early preview (`0.1.0-alpha.1`):** Experimental preview release. Public APIs may change before stability. Nightly Rust is required.
+> **Early preview (`0.1.0-alpha.2`):** Experimental preview release. Public APIs may change before stability. Nightly Rust is required.
 
 ## Feature flags
 
@@ -21,14 +21,14 @@ Default features (`wire`, `connection`):
 
 ```toml
 [dependencies]
-kyouko = "0.1.0-alpha.1"
+kyouko = "0.1.0-alpha.2"
 ```
 
 Wire codec only:
 
 ```toml
 [dependencies]
-kyouko = { version = "0.1.0-alpha.1", default-features = false, features = ["wire"] }
+kyouko = { version = "0.1.0-alpha.2", default-features = false, features = ["wire"] }
 ```
 
 ## Choosing `kyouko` vs subcrates
@@ -39,7 +39,7 @@ Use `kyouko` when you want both the wire codec and client/server connection stat
 
 ### Incremental head and chunked body decoding (`kyouko::wire`)
 
-**Runnable example** (requires only `kyouko = "0.1.0-alpha.1"`): parses a request head split across two fragments, decodes a chunked body, and leaves trailing `NEXT` octets untouched for the next message or upgrade handoff:
+**Runnable example** (requires only `kyouko = "0.1.0-alpha.2"`): parses a request head split across two fragments, decodes a chunked body, and leaves trailing `NEXT` octets untouched for the next message or upgrade handoff:
 
 ```rust
 use kyouko::wire::{
@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Server exchange loop (`kyouko::connection`)
 
-**Integration excerpt** — drive this server loop concurrently with a peer over any accepted duplex `nitori_io` receiver (never run client and server sequentially on the same unbuffered transport). Additional direct dependencies: `iku_semantics = "0.1.0-alpha.1"`, `nitori_call = "0.1.0-alpha.2"`, and `nitori_io = "0.1.0-alpha.2"`.
+**Integration excerpt** — drive this server loop concurrently with a peer over any accepted duplex `nitori_io` receiver (never run client and server sequentially on the same unbuffered transport). Additional direct dependencies: `iku_semantics = "0.1.0-alpha.2"`, `nitori_call = "0.1.0-alpha.3"`, and `nitori_io = "0.1.0-alpha.3"`.
 
 ```rust,no_run
 use iku_semantics::{head::ResponseHead, status::StatusCode};
@@ -120,7 +120,7 @@ where
 
 ### HTTPS/1.1 client over `kasen_record` (`kyouko::connection`)
 
-**Integration excerpt** — requires `kasen_record = "0.1.0-alpha.1"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `tls_config` offering ALPN `http/1.1` against a concurrently running server:
+**Integration excerpt** — requires `kasen_record = "0.1.0-alpha.2"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `tls_config` offering ALPN `http/1.1` against a concurrently running server:
 
 ```rust,ignore
 use kasen_record::{ClientRecordOptions, connect};

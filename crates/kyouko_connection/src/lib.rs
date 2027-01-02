@@ -1,7 +1,7 @@
 //! Single-exchange-at-a-time HTTP/1.1 and HTTP/1.0 client and server
 //! connection state machines over a duplex `nitori_io` receiver.
 //!
-//! **Early preview (`0.1.0-alpha.1`):** Experimental API that may change
+//! **Early preview (`0.1.0-alpha.2`):** Experimental API that may change
 //! before stability. Requires nightly Rust. Also
 //! re-exported as `kyouko::connection` from the
 //! [`kyouko`](https://docs.rs/kyouko) umbrella crate.

@@ -1,7 +1,7 @@
 //! Incremental HTTP/1.1 and HTTP/1.0 message syntax, framing, and chunked
 //! transfer coding ([RFC 9112]) over `iku_semantics` ([RFC 9110]).
 //!
-//! **Early preview (`0.1.0-alpha.1`):** Experimental API that may change
+//! **Early preview (`0.1.0-alpha.2`):** Experimental API that may change
 //! before stability.
 //! Also re-exported as `kyouko::wire` from the
 //! [`kyouko`](https://docs.rs/kyouko) umbrella crate.

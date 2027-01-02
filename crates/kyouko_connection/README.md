@@ -2,7 +2,7 @@
 
 Single-exchange-at-a-time HTTP/1.1 and HTTP/1.0 client and server connection state machines over an asynchronous duplex `nitori_io` receiver, including `CONNECT` and `101 Switching Protocols` handoff (`UpgradedIo` / `DetachedIo`). Builds in `no_std` with `alloc` and forbids `unsafe` code.
 
-> **Early preview (`0.1.0-alpha.1`):** Experimental preview release. Public APIs may change before stability. Nightly Rust is required.
+> **Early preview (`0.1.0-alpha.2`):** Experimental preview release. Public APIs may change before stability. Nightly Rust is required.
 
 Also re-exported as `kyouko::connection` from the [`kyouko`](https://docs.rs/kyouko) umbrella crate.
 
@@ -10,7 +10,7 @@ Also re-exported as `kyouko::connection` from the [`kyouko`](https://docs.rs/kyo
 
 ```toml
 [dependencies]
-kyouko_connection = "0.1.0-alpha.1"
+kyouko_connection = "0.1.0-alpha.2"
 ```
 
 ## Overview
@@ -23,7 +23,7 @@ kyouko_connection = "0.1.0-alpha.1"
 
 ### Server request/response loop
 
-**Integration excerpt** — drive this server loop concurrently with a peer over any accepted duplex `nitori_io` receiver. Additional direct dependencies: `kyouko_wire = "0.1.0-alpha.1"`, `iku_semantics = "0.1.0-alpha.1"`, `nitori_call = "0.1.0-alpha.2"`, and `nitori_io = "0.1.0-alpha.2"`.
+**Integration excerpt** — drive this server loop concurrently with a peer over any accepted duplex `nitori_io` receiver. Additional direct dependencies: `kyouko_wire = "0.1.0-alpha.2"`, `iku_semantics = "0.1.0-alpha.2"`, `nitori_call = "0.1.0-alpha.3"`, and `nitori_io = "0.1.0-alpha.3"`.
 
 ```rust,no_run
 use iku_semantics::{head::ResponseHead, status::StatusCode};
@@ -80,7 +80,7 @@ where
 
 ### Stacking directly over `kasen_record::TlsStream` (HTTPS/1.1)
 
-**Integration excerpt** — requires `kyouko_wire = "0.1.0-alpha.1"`, `kasen_record = "0.1.0-alpha.1"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `tls_config` offering ALPN `http/1.1` against a concurrently running server:
+**Integration excerpt** — requires `kyouko_wire = "0.1.0-alpha.2"`, `kasen_record = "0.1.0-alpha.2"`, an async context, a duplex `nitori_io` transport `io` with `Read<Metadata = ()> + Write<(), Report = ()> + Flush`, and a `tls_config` offering ALPN `http/1.1` against a concurrently running server:
 
 ```rust,ignore
 use kasen_record::{ClientRecordOptions, connect};

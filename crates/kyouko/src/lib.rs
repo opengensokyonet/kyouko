@@ -6,7 +6,7 @@
 //! a single entry point with Cargo feature selection, or depend directly on
 //! `kyouko_wire` or `kyouko_connection`.
 //!
-//! **Early preview (`0.1.0-alpha.1`):** APIs are experimental and may change
+//! **Early preview (`0.1.0-alpha.2`):** APIs are experimental and may change
 //! before stability. Nightly Rust is required.
 //!
 //! # Feature flags
