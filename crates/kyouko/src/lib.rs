@@ -113,8 +113,6 @@
 //! ```
 
 #![no_std]
-#![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 #[cfg(feature = "wire")]
 pub use kyouko_wire as wire;

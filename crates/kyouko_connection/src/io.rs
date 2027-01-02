@@ -1,3 +1,5 @@
+//! Buffered transport I/O for HTTP/1 message heads and bodies.
+
 use crate::{ReadHeadError, ReadSnafu, StateError, WireSnafu};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use core::{

@@ -55,8 +55,6 @@
 //! [RFC 9110]: https://www.rfc-editor.org/rfc/rfc9110.html
 //! [RFC 9112]: https://www.rfc-editor.org/rfc/rfc9112.html
 #![no_std]
-#![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 extern crate alloc;
 

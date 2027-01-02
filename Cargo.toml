@@ -14,17 +14,24 @@ repository = "https://github.com/opengensokyonet/kyouko"
 homepage = "https://opengensokyo.net/"
 publish = ["crates-io"]
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+
 [workspace.dependencies]
 bytes = { version = "1.12.1", default-features = false }
-iku_semantics = { version = "0.1.0-alpha.1", git = "https://github.com/opengensokyonet/iku", rev = "0769182377c622ddafb72d2df555d03a7badd033", default-features = false }
-iku_uri = { version = "0.1.0-alpha.1", git = "https://github.com/opengensokyonet/iku", rev = "0769182377c622ddafb72d2df555d03a7badd033", default-features = false }
-kasen_handshake = { version = "0.1.0-alpha.1", git = "https://github.com/opengensokyonet/kasen", rev = "a5a62cdddd477edbc3a854eb690308dee6aebae4", default-features = false }
-kasen_record = { version = "0.1.0-alpha.1", git = "https://github.com/opengensokyonet/kasen", rev = "a5a62cdddd477edbc3a854eb690308dee6aebae4", default-features = false }
+iku_semantics = { version = "0.1.0-alpha.1", git = "https://github.com/opengensokyonet/iku", rev = "f31ed84cff52f8f720deda7a01bb848a9c621bb8", default-features = false }
+iku_uri = { version = "0.1.0-alpha.1", git = "https://github.com/opengensokyonet/iku", rev = "f31ed84cff52f8f720deda7a01bb848a9c621bb8", default-features = false }
+kasen_handshake = { version = "0.1.0-alpha.1", git = "https://github.com/opengensokyonet/kasen", rev = "3b02efe5aba596fe7be5ccb5a34f9bb693a74703", default-features = false }
+kasen_record = { version = "0.1.0-alpha.1", git = "https://github.com/opengensokyonet/kasen", rev = "3b02efe5aba596fe7be5ccb5a34f9bb693a74703", default-features = false }
 kyouko_connection = { path = "crates/kyouko_connection", version = "0.1.0-alpha.1" }
 kyouko_wire = { path = "crates/kyouko_wire", version = "0.1.0-alpha.1" }
-nitori_call = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "b98e4ee9cb79f99ae5cdf55de8b6439e5d7d73fb", default-features = false }
-nitori_crypto = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "b98e4ee9cb79f99ae5cdf55de8b6439e5d7d73fb", default-features = false }
-nitori_crypto_aws_lc = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "b98e4ee9cb79f99ae5cdf55de8b6439e5d7d73fb", default-features = false }
-nitori_io = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "b98e4ee9cb79f99ae5cdf55de8b6439e5d7d73fb", default-features = false }
-nitori_sync = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "b98e4ee9cb79f99ae5cdf55de8b6439e5d7d73fb", default-features = false }
+nitori_call = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "7c26edf1c73f7e51e76099c9cf94ae4915961419", default-features = false }
+nitori_crypto = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "7c26edf1c73f7e51e76099c9cf94ae4915961419", default-features = false }
+nitori_crypto_aws_lc = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "7c26edf1c73f7e51e76099c9cf94ae4915961419", default-features = false }
+nitori_io = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "7c26edf1c73f7e51e76099c9cf94ae4915961419", default-features = false }
+nitori_sync = { version = "0.1.0-alpha.2", git = "https://github.com/opengensokyonet/nitori", rev = "7c26edf1c73f7e51e76099c9cf94ae4915961419", default-features = false }
 snafu = { package = "nitori_snafu", version = "0.1.0-alpha.2", default-features = false, features = ["rust_1_81"] }

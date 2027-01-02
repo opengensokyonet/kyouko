@@ -1,4 +1,5 @@
-#![forbid(unsafe_code)]
+//! HTTP interoperability with curl over a loopback connection.
+
 mod loopback;
 mod support;
 

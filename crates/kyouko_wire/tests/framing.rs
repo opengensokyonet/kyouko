@@ -1,4 +1,4 @@
-#![forbid(unsafe_code)]
+//! Request and response framing tests for body lengths and transfer codings.
 
 use iku_semantics::{
     content_length::{ContentLength, ContentLengthError},

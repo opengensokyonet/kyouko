@@ -1,3 +1,5 @@
+//! Helpers for serving a single loopback connection from curl.
+
 use std::{
     io,
     net::{TcpListener, TcpStream},
@@ -37,6 +39,7 @@ fn accept(listener: &TcpListener) -> TcpStream {
     }
 }
 
+/// Configures curl to bypass proxies and time out after ten seconds.
 pub fn curl() -> Command {
     let mut command = Command::new("curl");
     command.args([
@@ -51,6 +54,7 @@ pub fn curl() -> Command {
     command
 }
 
+/// Serves one connection and returns curl's stdout after a successful exit.
 pub fn run(listener: &TcpListener, mut command: Command, serve: impl FnOnce(TcpStream)) -> Vec<u8> {
     let mut curl = Curl(Some(
         command

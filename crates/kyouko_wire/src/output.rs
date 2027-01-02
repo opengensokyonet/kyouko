@@ -1,14 +1,44 @@
+//! Measure an encoding before writing it to a buffer with limited capacity.
+
 pub(crate) use bytes::BufMut;
 use snafu::Snafu;
 
 /// The destination cannot hold the entire encoding. Nothing was written.
+///
+/// [`Self::needed()`] exceeds [`Self::remaining()`] unless the encoded length
+/// overflowed and both counts are `usize::MAX`.
+/// Callers can inspect each count but cannot change it.
+///
+/// ```compile_fail,E0616
+/// fn change_size(err: &mut kyouko_wire::OutputError) {
+///     err.needed = 0;
+/// }
+/// ```
+///
+/// ```compile_fail,E0616
+/// fn change_capacity(err: &mut kyouko_wire::OutputError) {
+///     err.remaining = usize::MAX;
+/// }
+/// ```
 #[derive(Debug, Snafu)]
 #[snafu(display("output requires {needed} bytes, only {remaining} available"))]
 pub struct OutputError {
-    /// Required space in bytes, saturated at `usize::MAX` if the encoding overflows `usize`.
-    pub needed: usize,
-    /// Capacity reported by the destination.
-    pub remaining: usize,
+    needed: usize,
+    remaining: usize,
+}
+
+impl OutputError {
+    /// Returns the encoded length in bytes, saturated at `usize::MAX` on overflow.
+    #[must_use]
+    pub const fn needed(&self) -> usize {
+        self.needed
+    }
+
+    /// Returns the number of bytes available in the destination before the write.
+    #[must_use]
+    pub const fn remaining(&self) -> usize {
+        self.remaining
+    }
 }
 
 pub(crate) enum Writer<'a, B> {

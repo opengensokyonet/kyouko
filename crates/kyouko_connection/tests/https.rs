@@ -1,5 +1,5 @@
 //! HTTP/1.1 over TLS 1.3 using the public connection and record APIs.
-#![forbid(unsafe_code)]
+
 mod loopback;
 mod support;
 

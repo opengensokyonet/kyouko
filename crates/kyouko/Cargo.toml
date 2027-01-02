@@ -24,3 +24,6 @@ connection = ["wire", "dep:kyouko_connection"]
 [dependencies]
 kyouko_wire = { workspace = true, optional = true }
 kyouko_connection = { workspace = true, optional = true }
+
+[lints]
+workspace = true

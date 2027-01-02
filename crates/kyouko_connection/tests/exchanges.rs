@@ -1,4 +1,5 @@
-#![forbid(unsafe_code)]
+//! Client and server exchanges, including cancellation, reuse, and protocol upgrades.
+
 mod boundaries;
 mod support;
 use iku_semantics::{content_length::ContentLengthError, status::StatusCode};

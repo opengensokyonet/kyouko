@@ -2,7 +2,7 @@
 
 HTTP/1.1 and HTTP/1.0 wire codecs and connection state machines for [Open Gensokyo Network](https://github.com/opengensokyonet), administratively supported by Starspun Works.
 
-`kyouko` is a thin `no_std` (with `alloc`) umbrella crate re-exporting `kyouko_wire` and `kyouko_connection` behind Cargo features, with `#![forbid(unsafe_code)]`.
+`kyouko` is a thin `no_std` (with `alloc`) umbrella crate re-exporting `kyouko_wire` and `kyouko_connection` behind Cargo features. It forbids `unsafe` code.
 
 > **Early preview (`0.1.0-alpha.1`):** Experimental preview release. Public APIs may change before stability. Nightly Rust is required.
 

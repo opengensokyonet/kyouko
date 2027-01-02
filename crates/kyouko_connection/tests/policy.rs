@@ -1,4 +1,5 @@
-#![forbid(unsafe_code)]
+//! Connection policy tests for persistence, upgrades, and request limits.
+
 mod support;
 
 use iku_semantics::{connection::options, field::FieldName, head::RequestHead, status::StatusCode};

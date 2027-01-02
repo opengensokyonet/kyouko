@@ -1,4 +1,4 @@
-#![forbid(unsafe_code)]
+//! Chunked coding tests for fragmented input, extensions, trailers, and limits.
 
 use kyouko_wire::{
     Limits,

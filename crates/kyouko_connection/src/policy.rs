@@ -1,3 +1,5 @@
+//! Connection persistence and protocol upgrade rules for HTTP/1 exchanges.
+
 use alloc::{collections::BTreeSet, vec::Vec};
 use iku_semantics::{
     connection::{ConnectionOptionError, options},

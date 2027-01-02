@@ -1,3 +1,5 @@
+//! HTTP message builders and a stream adapter for testing partial reads and writes.
+
 use bytes::{Buf, BufMut};
 use iku_semantics::{head::ResponseHead, status::StatusCode};
 use kyouko_wire::{
@@ -12,12 +14,15 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
+/// Polls a future once and panics if it needs to wait.
 pub fn ready<T>(f: impl Future<Output = T>) -> T {
     match pin!(f).poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(output) => output,
         Poll::Pending => panic!("unexpected wait on synchronous test transport"),
     }
 }
+
+/// Parses field lines in the supplied order, preserving duplicates.
 pub fn fields(lines: &[&[u8]]) -> Fields {
     let mut fields = Fields::new();
     for line in lines {
@@ -25,6 +30,8 @@ pub fn fields(lines: &[&[u8]]) -> Fields {
     }
     fields
 }
+
+/// Builds an HTTP/1 response head from a status code and field lines.
 pub fn response(code: u16, lines: &[&[u8]]) -> ResponseHead<Http1> {
     ResponseHead {
         control: StatusCode::new(code).unwrap(),
@@ -32,11 +39,15 @@ pub fn response(code: u16, lines: &[&[u8]]) -> ResponseHead<Http1> {
     }
 }
 
+/// Adapts synchronous I/O to exercise partial transfers in connection tests.
 pub struct Stream<T> {
+    /// Underlying reader or writer.
     pub inner: T,
+    /// Maximum number of bytes transferred per read or write.
     pub step: usize,
 }
 impl<T> Stream<T> {
+    /// Limits each read or write on `inner` to at most `step` bytes.
     pub fn new(inner: T, step: usize) -> Self {
         Self { inner, step }
     }

@@ -1,4 +1,4 @@
-#![forbid(unsafe_code)]
+//! HTTP head parsing, validation, and round trips across input fragments.
 
 use iku_semantics::{
     field::{FieldName, FieldValueError},
